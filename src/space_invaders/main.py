@@ -17,6 +17,7 @@ from menus import GestorMenus
 from nave import Nave
 from proyectiles import BalaJugador
 from records import GestorRecords
+from sonido import GestorSonido
 
 
 class Juego:
@@ -28,11 +29,13 @@ class Juego:
         self.hud = HUD()
         self.menus = GestorMenus()
         self.records = GestorRecords()
+        self.sonido = GestorSonido()
 
         self.ejecutando = True
         self.estado = "INICIO"
         self.num_jugadores = 1
         self.es_nuevo_record = False
+        self.sonido.reproducir_musica("menu")
 
     def _iniciar_partida(self, num_jugadores: int) -> None:
         self.num_jugadores = num_jugadores
@@ -62,6 +65,7 @@ class Juego:
         self.proxima_fruta_ms = pygame.time.get_ticks() + 3500
         self.proximo_agujero_ms = pygame.time.get_ticks() + 7000
         self.estado = "JUGANDO"
+        self.sonido.reproducir_musica("partida")
         self._generar_oleada()
 
     def _generar_oleada(self) -> None:
@@ -90,9 +94,11 @@ class Juego:
         elif opcion == 3:
             self.vidas += 1
 
+        self.sonido.reproducir_efecto("tienda_mejora")
         self.nivel += 1
         self._generar_oleada()
         self.estado = "JUGANDO"
+        self.sonido.reproducir_musica("partida")
 
     def _procesar_eventos(self) -> None:
         for evento in pygame.event.get():
@@ -109,6 +115,12 @@ class Juego:
                     self._disparar_jugador(nave)
 
     def _manejar_tecla(self, tecla: int) -> None:
+        if tecla == pygame.K_s:
+            silenciado = self.sonido.alternar_silencio()
+            if self.estado == "JUGANDO":
+                self.hud.mostrar_aviso("Sonido silenciado" if silenciado else "Sonido activado", 1500)
+            return
+
         if self.estado == "INICIO":
             if tecla == pygame.K_1:
                 self._iniciar_partida(1)
@@ -118,6 +130,7 @@ class Juego:
         elif self.estado == "JUGANDO":
             if tecla == pygame.K_p:
                 self.estado = "PAUSA"
+                self.sonido.detener_musica()
             elif tecla == pygame.K_SPACE:
                 self._disparar_jugador(self.naves_lista[0])
             elif tecla == pygame.K_RETURN and self.num_jugadores == 2:
@@ -126,8 +139,10 @@ class Juego:
         elif self.estado == "PAUSA":
             if tecla == pygame.K_p:
                 self.estado = "JUGANDO"
+                self.sonido.reproducir_musica("partida")
             elif tecla == pygame.K_ESCAPE:
                 self.estado = "INICIO"
+                self.sonido.reproducir_musica("menu")
 
         elif self.estado == "TIENDA":
             if tecla in (pygame.K_1, pygame.K_KP1):
@@ -142,6 +157,7 @@ class Juego:
                 self._iniciar_partida(self.num_jugadores)
             elif tecla == pygame.K_m:
                 self.estado = "INICIO"
+                self.sonido.reproducir_musica("menu")
 
     def _disparar_jugador(self, nave: Nave) -> None:
         ahora = pygame.time.get_ticks()
@@ -163,6 +179,9 @@ class Juego:
                 self.balas_jugador.add(bala)
                 self.todos_sprites.add(bala)
 
+            self.sonido.reproducir_efecto(
+                "disparo_metralleta" if es_metralleta else "disparo_jugador"
+            )
             self.ultimo_disparo[nave.jugador] = ahora
 
     def _gestionar_frutas(self) -> None:
@@ -177,6 +196,7 @@ class Juego:
         for nave, frutas_recogidas in colisiones.items():
             for fruta in frutas_recogidas:
                 self.puntos += 50
+                self.sonido.reproducir_efecto(f"fruta_{fruta.tipo}")
                 if fruta.tipo == "bomba":
                     for invasor in self.invasores:
                         invasor.paralizar()
@@ -193,6 +213,7 @@ class Juego:
             self.agujeros.add(agujero)
             self.todos_sprites.add(agujero)
             self.proximo_agujero_ms = ahora + INTERVALO_AGUJERO_MS
+            self.sonido.reproducir_efecto("agujero_negro")
             self.hud.mostrar_aviso("¡Anomalía gravitatoria detectada!")
 
         for agujero in self.agujeros:
@@ -206,8 +227,10 @@ class Juego:
             for bala in self.balas_enemigas:
                 agujero.aplicar_gravedad(bala, factor=1.4)
 
-        pygame.sprite.groupcollide(self.balas_jugador, self.meteoritos, True, False)
-        pygame.sprite.groupcollide(self.balas_enemigas, self.meteoritos, True, False)
+        balas_j_roca = pygame.sprite.groupcollide(self.balas_jugador, self.meteoritos, True, False)
+        balas_e_roca = pygame.sprite.groupcollide(self.balas_enemigas, self.meteoritos, True, False)
+        if balas_j_roca or balas_e_roca:
+            self.sonido.reproducir_efecto("impacto_roca")
 
         choques_meteorito = pygame.sprite.groupcollide(self.naves, self.meteoritos, False, False)
         for nave, lista_meteoritos in choques_meteorito.items():
@@ -239,23 +262,33 @@ class Juego:
         self._gestionar_frutas()
         self._gestionar_entorno()
 
+        disparo_enemigo_producido = False
         for invasor in self.invasores:
             objetivo, todas_invisibles = self._nave_mas_cercana_visible(invasor.posicion)
             invasor.actualizar_comportamiento(objetivo, todas_invisibles)
             nuevas_balas = invasor.intentar_disparar(self.nivel, objetivo, todas_invisibles)
-            for bala in nuevas_balas:
-                self.balas_enemigas.add(bala)
-                self.todos_sprites.add(bala)
+            if nuevas_balas:
+                disparo_enemigo_producido = True
+                for bala in nuevas_balas:
+                    self.balas_enemigas.add(bala)
+                    self.todos_sprites.add(bala)
+
+        if disparo_enemigo_producido:
+            self.sonido.reproducir_efecto("disparo_enemigo")
 
         impactos = pygame.sprite.groupcollide(self.balas_jugador, self.invasores, True, False)
         for lista_invasores in impactos.values():
             for invasor in lista_invasores:
-                if invasor.alive() and invasor.recibir_dano():
-                    self.puntos += invasor.puntos
-                    for hijo in invasor.al_morir(self.nivel):
-                        self.invasores.add(hijo)
-                        self.todos_sprites.add(hijo)
-                    invasor.kill()
+                if invasor.alive():
+                    if invasor.recibir_dano():
+                        self.sonido.reproducir_efecto("explosion_invasor")
+                        self.puntos += invasor.puntos
+                        for hijo in invasor.al_morir(self.nivel):
+                            self.invasores.add(hijo)
+                            self.todos_sprites.add(hijo)
+                        invasor.kill()
+                    else:
+                        self.sonido.reproducir_efecto("impacto_blindaje")
 
         for nave in self.naves_lista:
             if nave.tiene_habilidad("invisibilidad"):
@@ -268,11 +301,15 @@ class Juego:
                         invasor.kill()
 
                 if nave.consumir_escudo():
+                    self.sonido.reproducir_efecto("escudo_bloquea")
                     self.hud.mostrar_aviso(f"¡Escudo de J{nave.jugador} absorbió el golpe!")
                 else:
+                    self.sonido.reproducir_efecto("dano_nave")
                     self.vidas -= 1
                     nave.reaparecer_centro()
                     if self.vidas <= 0:
+                        self.sonido.detener_musica()
+                        self.sonido.reproducir_efecto("game_over")
                         modo_str = "1J" if self.num_jugadores == 1 else "2J Coop"
                         self.es_nuevo_record = self.records.registrar_puntuacion(
                             self.puntos, self.nivel, modo_str
@@ -281,6 +318,8 @@ class Juego:
                         break
 
         if self.estado == "JUGANDO" and not self.invasores:
+            self.sonido.detener_musica()
+            self.sonido.reproducir_efecto("oleada_superada")
             self.estado = "TIENDA"
 
     def _dibujar(self) -> None:
@@ -294,7 +333,14 @@ class Juego:
             for nave in self.naves_lista:
                 habilidades.extend(nave.obtener_habilidades_activas())
 
-            self.hud.dibujar(self.pantalla, self.puntos, self.nivel, self.vidas, habilidades)
+            self.hud.dibujar(
+                self.pantalla,
+                self.puntos,
+                self.nivel,
+                self.vidas,
+                habilidades,
+                self.sonido.silenciado,
+            )
 
             if self.estado == "PAUSA":
                 self.menus.dibujar_pausa(self.pantalla)

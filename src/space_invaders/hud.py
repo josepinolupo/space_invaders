@@ -6,7 +6,7 @@ class HUD:
     """Gestiona el marcador superior, habilidades activas y avisos en partida."""
 
     def __init__(self) -> None:
-        self.fuente = pygame.font.SysFont("consolas", 19)
+        self.fuente = pygame.font.SysFont("consolas", 18)
         self.mensaje_evento = ""
         self.mensaje_hasta = 0
 
@@ -21,9 +21,11 @@ class HUD:
         nivel: int,
         vidas: int,
         habilidades_activas: list[tuple[str, float]],
+        silenciado: bool = False,
     ) -> None:
+        estado_audio = "OFF" if silenciado else "ON"
         texto_hud = self.fuente.render(
-            f"Puntos: {puntos}   Nivel: {nivel}   Vidas: {vidas}   [P: Pausa]",
+            f"Puntos: {puntos}  Nivel: {nivel}  Vidas: {vidas}  [P: Pausa | S: Audio {estado_audio}]",
             True,
             COLOR_TEXTO,
         )
