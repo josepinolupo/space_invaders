@@ -7,11 +7,10 @@ from config import (
     COLOR_FONDO,
     FPS,
     INTERVALO_APARICION_FRUTA_MS,
-    INVASORES_INICIALES,
 )
 from fruta import Fruta
 from hud import HUD
-from invasor import Invasor
+from invasor import crear_oleada_invasores
 from nave import Nave
 from proyectiles import BalaJugador
 
@@ -45,11 +44,13 @@ class Juego:
         self._generar_oleada()
 
     def _generar_oleada(self) -> None:
-        cantidad = INVASORES_INICIALES + (self.nivel - 1) * 2
-        for _ in range(cantidad):
-            invasor = Invasor(self.nivel)
+        nuevos_invasores = crear_oleada_invasores(self.nivel)
+        for invasor in nuevos_invasores:
             self.invasores.add(invasor)
             self.todos_sprites.add(invasor)
+
+        if self.nivel % 5 == 0:
+            self.hud.mostrar_aviso("¡ALERTA! JEFE FINAL EN CAMINO", 3500)
 
     def _procesar_eventos(self) -> None:
         for evento in pygame.event.get():
@@ -112,28 +113,45 @@ class Juego:
         if self.game_over:
             return
 
-        self.todos_sprites.update()
+        # Actualizar entidades independientes
+        self.nave.update()
+        self.balas_jugador.update()
+        self.balas_enemigas.update()
+        self.frutas.update()
         self._gestionar_frutas()
 
+        nave_invisible = self.nave.tiene_habilidad("invisibilidad")
+
+        # Actualizar invasores (polimorfismo según su clase)
         for invasor in self.invasores:
-            objetivo = (
-                pygame.math.Vector2(ANCHO / 2, ALTO / 2)
-                if self.nave.tiene_habilidad("invisibilidad")
-                else self.nave.posicion
+            invasor.actualizar_comportamiento(self.nave.posicion, nave_invisible)
+            nuevas_balas = invasor.intentar_disparar(
+                self.nivel, self.nave.posicion, nave_invisible
             )
-            bala_enemiga = invasor.intentar_disparar(self.nivel, objetivo)
-            if bala_enemiga is not None:
-                self.balas_enemigas.add(bala_enemiga)
-                self.todos_sprites.add(bala_enemiga)
+            for bala in nuevas_balas:
+                self.balas_enemigas.add(bala)
+                self.todos_sprites.add(bala)
 
-        impactos = pygame.sprite.groupcollide(self.balas_jugador, self.invasores, True, True)
-        if impactos:
-            self.puntos += sum(len(lista) for lista in impactos.values()) * 100
+        # Colisiones: balas del jugador contra invasores (sin destruir al invasor automáticamente)
+        impactos = pygame.sprite.groupcollide(self.balas_jugador, self.invasores, True, False)
+        for lista_invasores in impactos.values():
+            for invasor in lista_invasores:
+                if invasor.alive() and invasor.recibir_dano():
+                    self.puntos += invasor.puntos
+                    for hijo in invasor.al_morir(self.nivel):
+                        self.invasores.add(hijo)
+                        self.todos_sprites.add(hijo)
+                    invasor.kill()
 
-        if not self.nave.tiene_habilidad("invisibilidad"):
+        # Colisiones contra la nave
+        if not nave_invisible:
             golpe_bala = pygame.sprite.spritecollide(self.nave, self.balas_enemigas, True)
-            golpe_invasor = pygame.sprite.spritecollide(self.nave, self.invasores, True)
+            golpe_invasor = pygame.sprite.spritecollide(self.nave, self.invasores, False)
             if golpe_bala or golpe_invasor:
+                for invasor in golpe_invasor:
+                    if invasor.recibir_dano():
+                        invasor.kill()
+
                 if self.nave.consumir_escudo():
                     self.hud.mostrar_aviso("¡El escudo absorbió el impacto!")
                 else:
