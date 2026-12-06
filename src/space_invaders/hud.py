@@ -3,10 +3,10 @@ from config import ALTO, ANCHO, COLOR_TEXTO
 
 
 class HUD:
-    """Gestiona toda la interfaz en pantalla: marcador, habilidades, avisos y Game Over."""
+    """Gestiona el marcador superior, habilidades activas y avisos en partida."""
 
     def __init__(self) -> None:
-        self.fuente = pygame.font.SysFont("consolas", 20)
+        self.fuente = pygame.font.SysFont("consolas", 19)
         self.mensaje_evento = ""
         self.mensaje_hasta = 0
 
@@ -21,10 +21,9 @@ class HUD:
         nivel: int,
         vidas: int,
         habilidades_activas: list[tuple[str, float]],
-        game_over: bool,
     ) -> None:
         texto_hud = self.fuente.render(
-            f"Puntos: {puntos}   Nivel: {nivel}   Vidas: {vidas}",
+            f"Puntos: {puntos}   Nivel: {nivel}   Vidas: {vidas}   [P: Pausa]",
             True,
             COLOR_TEXTO,
         )
@@ -39,12 +38,3 @@ class HUD:
             texto_aviso = self.fuente.render(self.mensaje_evento, True, (255, 235, 110))
             rect_aviso = texto_aviso.get_rect(center=(ANCHO // 2, ALTO - 28))
             pantalla.blit(texto_aviso, rect_aviso)
-
-        if game_over:
-            texto_fin = self.fuente.render(
-                "GAME OVER - Pulsa R para reiniciar",
-                True,
-                (255, 90, 90),
-            )
-            rect_fin = texto_fin.get_rect(center=(ANCHO // 2, ALTO // 2))
-            pantalla.blit(texto_fin, rect_fin)

@@ -14,19 +14,29 @@ from utils import envolver_pantalla
 
 
 class Nave(pygame.sprite.Sprite):
-    def __init__(self) -> None:
+    def __init__(self, jugador: int = 1) -> None:
         super().__init__()
+        self.jugador = jugador
+        color = COLOR_NAVE if jugador == 1 else (70, 190, 255)
+
         self.imagen_base = pygame.Surface((36, 36), pygame.SRCALPHA)
         pygame.draw.polygon(
             self.imagen_base,
-            COLOR_NAVE,
+            color,
             [(34, 18), (4, 6), (10, 18), (4, 30)],
         )
         self.image = self.imagen_base
-        self.posicion = pygame.math.Vector2(ANCHO / 2, ALTO / 2)
+
+        offset_x = -60 if jugador == 1 else 60
+        self.posicion_inicial = pygame.math.Vector2(ANCHO / 2 + offset_x, ALTO / 2)
+        self.posicion = pygame.math.Vector2(self.posicion_inicial)
         self.velocidad = pygame.math.Vector2(0, 0)
         self.angulo = -90.0
         self.rect = self.image.get_rect(center=self.posicion)
+
+        # Mejoras permanentes de la tienda entre oleadas
+        self.bonus_velocidad = 1.0
+        self.bonus_cadencia = 1.0
 
         self.habilidades_hasta: dict[str, int] = {
             "metralleta": 0,
@@ -36,13 +46,16 @@ class Nave(pygame.sprite.Sprite):
             "triple": 0,
         }
 
+    def reaparecer_centro(self) -> None:
+        self.posicion = pygame.math.Vector2(self.posicion_inicial)
+        self.velocidad = pygame.math.Vector2(0, 0)
+
     def activar_habilidad(self, tipo: str) -> None:
         if tipo in self.habilidades_hasta:
             duracion = DURACION_ESCUDO_MS if tipo == "escudo" else DURACION_HABILIDAD_MS
             self.habilidades_hasta[tipo] = pygame.time.get_ticks() + duracion
 
     def consumir_escudo(self) -> bool:
-        """Consume el escudo si está activo y devuelve True si absorbió el golpe."""
         if self.tiene_habilidad("escudo"):
             self.habilidades_hasta["escudo"] = 0
             return True
@@ -57,23 +70,38 @@ class Nave(pygame.sprite.Sprite):
         for nombre, fin in self.habilidades_hasta.items():
             if fin > ahora:
                 segundos_restantes = (fin - ahora) / 1000.0
-                activas.append((nombre.upper(), segundos_restantes))
+                activas.append((f"J{self.jugador}-{nombre.upper()}", segundos_restantes))
         return activas
+
+    def _leer_controles(self, teclas: pygame.key.ScancodeWrapper) -> tuple[bool, bool, bool]:
+        if self.jugador == 1:
+            izq = bool(teclas[pygame.K_LEFT] or teclas[pygame.K_a])
+            der = bool(teclas[pygame.K_RIGHT] or teclas[pygame.K_d])
+            impulso = bool(teclas[pygame.K_UP] or teclas[pygame.K_w])
+            return izq, der, impulso
+
+        izq = bool(teclas[pygame.K_j])
+        der = bool(teclas[pygame.K_l])
+        impulso = bool(teclas[pygame.K_i])
+        return izq, der, impulso
 
     def update(self) -> None:
         teclas = pygame.key.get_pressed()
+        izq, der, impulso = self._leer_controles(teclas)
 
-        multiplicador_vel = 1.6 if self.tiene_habilidad("velocidad") else 1.0
+        mult_fruta = 1.6 if self.tiene_habilidad("velocidad") else 1.0
+        multiplicador_total = mult_fruta * self.bonus_velocidad
+
         giro_actual = VELOCIDAD_GIRO * (1.25 if self.tiene_habilidad("velocidad") else 1.0)
-        aceleracion_actual = ACELERACION_NAVE * multiplicador_vel
-        vel_max_actual = VELOCIDAD_MAX_NAVE * multiplicador_vel
+        aceleracion_actual = ACELERACION_NAVE * multiplicador_total
+        vel_max_actual = VELOCIDAD_MAX_NAVE * multiplicador_total
 
-        if teclas[pygame.K_LEFT] or teclas[pygame.K_a]:
+        if izq:
             self.angulo -= giro_actual
-        if teclas[pygame.K_RIGHT] or teclas[pygame.K_d]:
+        if der:
             self.angulo += giro_actual
 
-        if teclas[pygame.K_UP] or teclas[pygame.K_w]:
+        if impulso:
             direccion = pygame.math.Vector2(1, 0).rotate(self.angulo)
             self.velocidad += direccion * aceleracion_actual
 
