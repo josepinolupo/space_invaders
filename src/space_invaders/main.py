@@ -5,12 +5,15 @@ from config import (
     ALTO,
     ANCHO,
     COLOR_FONDO,
-    COLOR_TEXTO,
     FPS,
     INTERVALO_APARICION_FRUTA_MS,
     INVASORES_INICIALES,
 )
-from entidades import BalaJugador, Fruta, Invasor, Nave
+from fruta import Fruta
+from hud import HUD
+from invasor import Invasor
+from nave import Nave
+from proyectiles import BalaJugador
 
 
 class Juego:
@@ -19,7 +22,7 @@ class Juego:
         self.pantalla = pygame.display.set_mode((ANCHO, ALTO))
         pygame.display.set_caption("Space Asteroids Invaders")
         self.reloj = pygame.time.Clock()
-        self.fuente = pygame.font.SysFont("consolas", 20)
+        self.hud = HUD()
         self.ejecutando = True
         self._reiniciar_partida()
 
@@ -39,13 +42,7 @@ class Juego:
         self.game_over = False
         self.ultimo_disparo_ms = 0
         self.proxima_fruta_ms = pygame.time.get_ticks() + 3500
-        self.mensaje_evento = ""
-        self.mensaje_hasta = 0
         self._generar_oleada()
-
-    def _mostrar_aviso(self, texto: str, duracion_ms: int = 2500) -> None:
-        self.mensaje_evento = texto
-        self.mensaje_hasta = pygame.time.get_ticks() + duracion_ms
 
     def _generar_oleada(self) -> None:
         cantidad = INVASORES_INICIALES + (self.nivel - 1) * 2
@@ -78,7 +75,11 @@ class Juego:
 
         if ahora - self.ultimo_disparo_ms >= cadencia_ms and len(self.balas_jugador) < limite_balas:
             punta = self.nave.posicion + pygame.math.Vector2(18, 0).rotate(self.nave.angulo)
-            angulos = (self.nave.angulo - 15, self.nave.angulo, self.nave.angulo + 15) if es_triple else (self.nave.angulo,)
+            angulos = (
+                (self.nave.angulo - 15, self.nave.angulo, self.nave.angulo + 15)
+                if es_triple
+                else (self.nave.angulo,)
+            )
 
             for ang in angulos:
                 bala = BalaJugador(punta, ang)
@@ -102,10 +103,10 @@ class Juego:
                 for invasor in self.invasores:
                     invasor.paralizar()
                 self.balas_enemigas.empty()
-                self._mostrar_aviso("¡BOMBA PEM! Invasores paralizados")
+                self.hud.mostrar_aviso("¡BOMBA PEM! Invasores paralizados")
             else:
                 self.nave.activar_habilidad(fruta.tipo)
-                self._mostrar_aviso(f"¡Habilidad activada: {fruta.tipo.upper()}!")
+                self.hud.mostrar_aviso(f"¡Habilidad activada: {fruta.tipo.upper()}!")
 
     def _actualizar_logica(self) -> None:
         if self.game_over:
@@ -134,7 +135,7 @@ class Juego:
             golpe_invasor = pygame.sprite.spritecollide(self.nave, self.invasores, True)
             if golpe_bala or golpe_invasor:
                 if self.nave.consumir_escudo():
-                    self._mostrar_aviso("¡El escudo absorbió el impacto!")
+                    self.hud.mostrar_aviso("¡El escudo absorbió el impacto!")
                 else:
                     self.vidas -= 1
                     self.nave.posicion = pygame.math.Vector2(ANCHO / 2, ALTO / 2)
@@ -146,38 +147,17 @@ class Juego:
             self.nivel += 1
             self._generar_oleada()
 
-    def _dibujar_hud(self) -> None:
-        texto_hud = self.fuente.render(
-            f"Puntos: {self.puntos}   Nivel: {self.nivel}   Vidas: {self.vidas}",
-            True,
-            COLOR_TEXTO,
-        )
-        self.pantalla.blit(texto_hud, (16, 14))
-
-        activas = self.nave.obtener_habilidades_activas()
-        if activas:
-            etiquetas = " | ".join(f"{nombre}: {seg:.1f}s" for nombre, seg in activas)
-            texto_poderes = self.fuente.render(etiquetas, True, (120, 255, 180))
-            self.pantalla.blit(texto_poderes, (16, 42))
-
-        if pygame.time.get_ticks() < self.mensaje_hasta:
-            texto_aviso = self.fuente.render(self.mensaje_evento, True, (255, 235, 110))
-            rect_aviso = texto_aviso.get_rect(center=(ANCHO // 2, ALTO - 28))
-            self.pantalla.blit(texto_aviso, rect_aviso)
-
-        if self.game_over:
-            texto_fin = self.fuente.render(
-                "GAME OVER - Pulsa R para reiniciar",
-                True,
-                (255, 90, 90),
-            )
-            rect_fin = texto_fin.get_rect(center=(ANCHO // 2, ALTO // 2))
-            self.pantalla.blit(texto_fin, rect_fin)
-
     def _dibujar(self) -> None:
         self.pantalla.fill(COLOR_FONDO)
         self.todos_sprites.draw(self.pantalla)
-        self._dibujar_hud()
+        self.hud.dibujar(
+            self.pantalla,
+            self.puntos,
+            self.nivel,
+            self.vidas,
+            self.nave.obtener_habilidades_activas(),
+            self.game_over,
+        )
         pygame.display.flip()
 
     def ejecutar(self) -> None:
