@@ -37,6 +37,9 @@ class Juego:
         self.es_nuevo_record = False
         self.sonido.reproducir_musica("menu")
 
+    def _pista_oleada_actual(self) -> str:
+        return "jefe" if self.nivel % 5 == 0 else "partida"
+
     def _iniciar_partida(self, num_jugadores: int) -> None:
         self.num_jugadores = num_jugadores
         self.todos_sprites = pygame.sprite.Group()
@@ -65,7 +68,6 @@ class Juego:
         self.proxima_fruta_ms = pygame.time.get_ticks() + 3500
         self.proximo_agujero_ms = pygame.time.get_ticks() + 7000
         self.estado = "JUGANDO"
-        self.sonido.reproducir_musica("partida")
         self._generar_oleada()
 
     def _generar_oleada(self) -> None:
@@ -81,6 +83,7 @@ class Juego:
             self.meteoritos.add(meteorito)
             self.todos_sprites.add(meteorito)
 
+        self.sonido.reproducir_musica(self._pista_oleada_actual())
         if self.nivel % 5 == 0:
             self.hud.mostrar_aviso("¡ALERTA! JEFE FINAL EN CAMINO", 3500)
 
@@ -98,7 +101,6 @@ class Juego:
         self.nivel += 1
         self._generar_oleada()
         self.estado = "JUGANDO"
-        self.sonido.reproducir_musica("partida")
 
     def _procesar_eventos(self) -> None:
         for evento in pygame.event.get():
@@ -139,7 +141,7 @@ class Juego:
         elif self.estado == "PAUSA":
             if tecla == pygame.K_p:
                 self.estado = "JUGANDO"
-                self.sonido.reproducir_musica("partida")
+                self.sonido.reproducir_musica(self._pista_oleada_actual())
             elif tecla == pygame.K_ESCAPE:
                 self.estado = "INICIO"
                 self.sonido.reproducir_musica("menu")
@@ -166,9 +168,14 @@ class Juego:
 
         cadencia_base = 90 if es_metralleta else 220
         cadencia_ms = cadencia_base / nave.bonus_cadencia
-        limite_balas = (45 if (es_metralleta and es_triple) else (25 if es_metralleta else 9)) * self.num_jugadores
+        limite_balas = (
+            45 if (es_metralleta and es_triple) else (25 if es_metralleta else 9)
+        ) * self.num_jugadores
 
-        if ahora - self.ultimo_disparo[nave.jugador] >= cadencia_ms and len(self.balas_jugador) < limite_balas:
+        if (
+            ahora - self.ultimo_disparo[nave.jugador] >= cadencia_ms
+            and len(self.balas_jugador) < limite_balas
+        ):
             punta = nave.posicion + pygame.math.Vector2(18, 0).rotate(nave.angulo)
             angulos = (
                 (nave.angulo - 15, nave.angulo, nave.angulo + 15) if es_triple else (nave.angulo,)
