@@ -6,8 +6,10 @@ from config import (
     ANCHO,
     COLOR_FONDO,
     FPS,
+    INTERVALO_AGUJERO_MS,
     INTERVALO_APARICION_FRUTA_MS,
 )
+from entorno import AgujeroNegro, Meteorito
 from fruta import Fruta
 from hud import HUD
 from invasor import crear_oleada_invasores
@@ -31,6 +33,8 @@ class Juego:
         self.balas_enemigas = pygame.sprite.Group()
         self.invasores = pygame.sprite.Group()
         self.frutas = pygame.sprite.Group()
+        self.meteoritos = pygame.sprite.Group()
+        self.agujeros = pygame.sprite.Group()
 
         self.nave = Nave()
         self.todos_sprites.add(self.nave)
@@ -41,6 +45,7 @@ class Juego:
         self.game_over = False
         self.ultimo_disparo_ms = 0
         self.proxima_fruta_ms = pygame.time.get_ticks() + 3500
+        self.proximo_agujero_ms = pygame.time.get_ticks() + 7000
         self._generar_oleada()
 
     def _generar_oleada(self) -> None:
@@ -48,6 +53,14 @@ class Juego:
         for invasor in nuevos_invasores:
             self.invasores.add(invasor)
             self.todos_sprites.add(invasor)
+
+        # Regenerar 3 meteoritos de cobertura al iniciar cada oleada
+        for meteorito in self.meteoritos:
+            meteorito.kill()
+        for _ in range(3):
+            meteorito = Meteorito()
+            self.meteoritos.add(meteorito)
+            self.todos_sprites.add(meteorito)
 
         if self.nivel % 5 == 0:
             self.hud.mostrar_aviso("¡ALERTA! JEFE FINAL EN CAMINO", 3500)
@@ -109,20 +122,53 @@ class Juego:
                 self.nave.activar_habilidad(fruta.tipo)
                 self.hud.mostrar_aviso(f"¡Habilidad activada: {fruta.tipo.upper()}!")
 
+    def _gestionar_entorno(self) -> None:
+        ahora = pygame.time.get_ticks()
+        if ahora >= self.proximo_agujero_ms and not self.agujeros:
+            agujero = AgujeroNegro()
+            self.agujeros.add(agujero)
+            self.todos_sprites.add(agujero)
+            self.proximo_agujero_ms = ahora + INTERVALO_AGUJERO_MS
+            self.hud.mostrar_aviso("¡Anomalía gravitatoria detectada!")
+
+        # Aplicar atracción gravitatoria del agujero negro activo
+        for agujero in self.agujeros:
+            agujero.aplicar_gravedad(self.nave, factor=1.1)
+            for invasor in self.invasores:
+                if not invasor.esta_paralizado():
+                    agujero.aplicar_gravedad(invasor, factor=0.6)
+            for bala in self.balas_jugador:
+                agujero.aplicar_gravedad(bala, factor=1.4)
+            for bala in self.balas_enemigas:
+                agujero.aplicar_gravedad(bala, factor=1.4)
+
+        # Los meteoritos bloquean tanto balas del jugador como enemigas
+        pygame.sprite.groupcollide(self.balas_jugador, self.meteoritos, True, False)
+        pygame.sprite.groupcollide(self.balas_enemigas, self.meteoritos, True, False)
+
+        # Rebote físico suave si la nave choca contra un meteorito
+        choques_meteorito = pygame.sprite.spritecollide(self.nave, self.meteoritos, False)
+        for meteorito in choques_meteorito:
+            empuje = self.nave.posicion - meteorito.posicion
+            if empuje.length() > 0:
+                self.nave.velocidad = empuje.normalize() * 3.5
+
     def _actualizar_logica(self) -> None:
         if self.game_over:
             return
 
-        # Actualizar entidades independientes
         self.nave.update()
         self.balas_jugador.update()
         self.balas_enemigas.update()
         self.frutas.update()
+        self.meteoritos.update()
+        self.agujeros.update()
+
         self._gestionar_frutas()
+        self._gestionar_entorno()
 
         nave_invisible = self.nave.tiene_habilidad("invisibilidad")
 
-        # Actualizar invasores (polimorfismo según su clase)
         for invasor in self.invasores:
             invasor.actualizar_comportamiento(self.nave.posicion, nave_invisible)
             nuevas_balas = invasor.intentar_disparar(
@@ -132,7 +178,6 @@ class Juego:
                 self.balas_enemigas.add(bala)
                 self.todos_sprites.add(bala)
 
-        # Colisiones: balas del jugador contra invasores (sin destruir al invasor automáticamente)
         impactos = pygame.sprite.groupcollide(self.balas_jugador, self.invasores, True, False)
         for lista_invasores in impactos.values():
             for invasor in lista_invasores:
@@ -143,7 +188,6 @@ class Juego:
                         self.todos_sprites.add(hijo)
                     invasor.kill()
 
-        # Colisiones contra la nave
         if not nave_invisible:
             golpe_bala = pygame.sprite.spritecollide(self.nave, self.balas_enemigas, True)
             golpe_invasor = pygame.sprite.spritecollide(self.nave, self.invasores, False)
