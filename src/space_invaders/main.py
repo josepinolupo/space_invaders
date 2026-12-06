@@ -1,8 +1,16 @@
 import sys
 
 import pygame
-from config import ALTO, ANCHO, COLOR_FONDO, COLOR_TEXTO, FPS, INVASORES_INICIALES
-from entidades import BalaJugador, Invasor, Nave
+from config import (
+    ALTO,
+    ANCHO,
+    COLOR_FONDO,
+    COLOR_TEXTO,
+    FPS,
+    INTERVALO_APARICION_FRUTA_MS,
+    INVASORES_INICIALES,
+)
+from entidades import BalaJugador, Fruta, Invasor, Nave
 
 
 class Juego:
@@ -11,7 +19,7 @@ class Juego:
         self.pantalla = pygame.display.set_mode((ANCHO, ALTO))
         pygame.display.set_caption("Space Asteroids Invaders")
         self.reloj = pygame.time.Clock()
-        self.fuente = pygame.font.SysFont("consolas", 22)
+        self.fuente = pygame.font.SysFont("consolas", 20)
         self.ejecutando = True
         self._reiniciar_partida()
 
@@ -20,6 +28,7 @@ class Juego:
         self.balas_jugador = pygame.sprite.Group()
         self.balas_enemigas = pygame.sprite.Group()
         self.invasores = pygame.sprite.Group()
+        self.frutas = pygame.sprite.Group()
 
         self.nave = Nave()
         self.todos_sprites.add(self.nave)
@@ -28,6 +37,8 @@ class Juego:
         self.puntos = 0
         self.vidas = 3
         self.game_over = False
+        self.ultimo_disparo_ms = 0
+        self.proxima_fruta_ms = pygame.time.get_ticks() + 4000
         self._generar_oleada()
 
     def _generar_oleada(self) -> None:
@@ -47,22 +58,53 @@ class Juego:
                 elif evento.key == pygame.K_r and self.game_over:
                     self._reiniciar_partida()
 
+        # Si tiene metralleta activa, permite disparar en ráfaga manteniendo Espacio
+        teclas = pygame.key.get_pressed()
+        if teclas[pygame.K_SPACE] and not self.game_over and self.nave.tiene_habilidad("metralleta"):
+            self._disparar_jugador()
+
     def _disparar_jugador(self) -> None:
-        if len(self.balas_jugador) < 5:
+        ahora = pygame.time.get_ticks()
+        es_metralleta = self.nave.tiene_habilidad("metralleta")
+        cadencia_ms = 90 if es_metralleta else 220
+        limite_balas = 25 if es_metralleta else 5
+
+        if ahora - self.ultimo_disparo_ms >= cadencia_ms and len(self.balas_jugador) < limite_balas:
             punta = self.nave.posicion + pygame.math.Vector2(18, 0).rotate(self.nave.angulo)
             bala = BalaJugador(punta, self.nave.angulo)
             self.balas_jugador.add(bala)
             self.todos_sprites.add(bala)
+            self.ultimo_disparo_ms = ahora
+
+    def _gestionar_frutas(self) -> None:
+        ahora = pygame.time.get_ticks()
+        if ahora >= self.proxima_fruta_ms and len(self.frutas) < 2:
+            fruta = Fruta()
+            self.frutas.add(fruta)
+            self.todos_sprites.add(fruta)
+            self.proxima_fruta_ms = ahora + INTERVALO_APARICION_FRUTA_MS
+
+        # Recoger frutas al tocarlas con la nave
+        frutas_recogidas = pygame.sprite.spritecollide(self.nave, self.frutas, True)
+        for fruta in frutas_recogidas:
+            self.nave.activar_habilidad(fruta.tipo)
+            self.puntos += 50
 
     def _actualizar_logica(self) -> None:
         if self.game_over:
             return
 
         self.todos_sprites.update()
+        self._gestionar_frutas()
 
-        # Disparos de los invasores según el avance del juego
+        # Disparos de los invasores (si eres invisible, disparan al azar en lugar de apuntarte)
         for invasor in self.invasores:
-            bala_enemiga = invasor.intentar_disparar(self.nivel, self.nave.posicion)
+            objetivo = (
+                pygame.math.Vector2(ANCHO / 2, ALTO / 2)
+                if self.nave.tiene_habilidad("invisibilidad")
+                else self.nave.posicion
+            )
+            bala_enemiga = invasor.intentar_disparar(self.nivel, objetivo)
             if bala_enemiga is not None:
                 self.balas_enemigas.add(bala_enemiga)
                 self.todos_sprites.add(bala_enemiga)
@@ -72,17 +114,18 @@ class Juego:
         if impactos:
             self.puntos += sum(len(lista) for lista in impactos.values()) * 100
 
-        # Colisiones: balas enemigas o invasores contra la nave
-        golpe_bala = pygame.sprite.spritecollide(self.nave, self.balas_enemigas, True)
-        golpe_invasor = pygame.sprite.spritecollide(self.nave, self.invasores, True)
-        if golpe_bala or golpe_invasor:
-            self.vidas -= 1
-            self.nave.posicion = pygame.math.Vector2(ANCHO / 2, ALTO / 2)
-            self.nave.velocidad = pygame.math.Vector2(0, 0)
-            if self.vidas <= 0:
-                self.game_over = True
+        # Colisiones contra la nave (solo recibe daño si NO es invisible)
+        if not self.nave.tiene_habilidad("invisibilidad"):
+            golpe_bala = pygame.sprite.spritecollide(self.nave, self.balas_enemigas, True)
+            golpe_invasor = pygame.sprite.spritecollide(self.nave, self.invasores, True)
+            if golpe_bala or golpe_invasor:
+                self.vidas -= 1
+                self.nave.posicion = pygame.math.Vector2(ANCHO / 2, ALTO / 2)
+                self.nave.velocidad = pygame.math.Vector2(0, 0)
+                if self.vidas <= 0:
+                    self.game_over = True
 
-        # Siguiente oleada al eliminar a todos los invasores
+        # Siguiente oleada
         if not self.invasores:
             self.nivel += 1
             self._generar_oleada()
@@ -94,6 +137,13 @@ class Juego:
             COLOR_TEXTO,
         )
         self.pantalla.blit(texto_hud, (16, 14))
+
+        # Mostrar habilidades activas y tiempo restante
+        activas = self.nave.obtener_habilidades_activas()
+        if activas:
+            etiquetas = " | ".join(f"{nombre}: {seg:.1f}s" for nombre, seg in activas)
+            texto_poderes = self.fuente.render(etiquetas, True, (120, 255, 180))
+            self.pantalla.blit(texto_poderes, (16, 42))
 
         if self.game_over:
             texto_fin = self.fuente.render(
