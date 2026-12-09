@@ -4,6 +4,10 @@ import random
 
 import pygame
 
+from pathlib import Path
+
+CARPETA_AUDIO = Path(__file__).parent / "assets" / "sonidos"
+
 
 class GestorSonido:
     """Sintetiza efectos de sonido retro y música polifónica de varias secciones."""
@@ -263,6 +267,7 @@ class GestorSonido:
         self.musicas["menu"] = self._construir_musica_menu()
         self.musicas["partida"] = self._construir_musica_partida()
         self.musicas["jefe"] = self._construir_musica_jefe()
+        self._cargar_archivos()
 
     def reproducir_efecto(self, nombre: str) -> None:
         if not self.activo or self.silenciado:
@@ -301,3 +306,19 @@ class GestorSonido:
             self.musica_actual = None
             self.reproducir_musica(pista)
         return self.silenciado
+
+    def _cargar_archivos(self) -> None:
+        """Sustituye sonidos sintetizados por archivos de assets/sonidos si existen."""
+        if not CARPETA_AUDIO.exists():
+            return
+        for ruta in CARPETA_AUDIO.iterdir():
+            if ruta.suffix.lower() not in (".wav", ".ogg"):
+                continue
+            try:
+                sonido = pygame.mixer.Sound(str(ruta))
+            except pygame.error:
+                continue
+            if ruta.stem.startswith("musica_"):
+                self.musicas[ruta.stem.removeprefix("musica_")] = sonido
+            else:
+                self.efectos[ruta.stem] = sonido

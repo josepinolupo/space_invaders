@@ -85,6 +85,9 @@ class Nave(pygame.sprite.Sprite):
         impulso = bool(teclas[pygame.K_i])
         return izq, der, impulso
 
+    def esta_propulsando(self) -> bool:
+        return self._leer_controles(pygame.key.get_pressed())[2]
+
     def update(self) -> None:
         teclas = pygame.key.get_pressed()
         izq, der, impulso = self._leer_controles(teclas)

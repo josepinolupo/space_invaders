@@ -18,6 +18,7 @@ from nave import Nave
 from proyectiles import BalaJugador
 from records import GestorRecords
 from sonido import GestorSonido
+from graficos import CampoEstrellas, SacudidaPantalla, SistemaParticulas
 
 
 class Juego:
@@ -30,6 +31,9 @@ class Juego:
         self.menus = GestorMenus()
         self.records = GestorRecords()
         self.sonido = GestorSonido()
+        self.fondo = CampoEstrellas()
+        self.particulas = SistemaParticulas()
+        self.sacudida = SacudidaPantalla()
 
         self.ejecutando = True
         self.estado = "INICIO"
@@ -41,6 +45,7 @@ class Juego:
         return "jefe" if self.nivel % 5 == 0 else "partida"
 
     def _iniciar_partida(self, num_jugadores: int) -> None:
+        self.particulas.limpiar()
         self.num_jugadores = num_jugadores
         self.todos_sprites = pygame.sprite.Group()
         self.naves = pygame.sprite.Group()
@@ -258,7 +263,14 @@ class Juego:
     def _actualizar_logica(self) -> None:
         if self.estado != "JUGANDO":
             return
-
+        
+        self.fondo.update()
+        self.particulas.update()
+        self.sacudida.update()
+        for nave in self.naves_lista:
+            if nave.esta_propulsando():
+                cola = nave.posicion - pygame.math.Vector2(16, 0).rotate(nave.angulo)
+                self.particulas.llama_propulsor(cola, nave.angulo)
         self.naves.update()
         self.balas_jugador.update()
         self.balas_enemigas.update()
@@ -293,6 +305,15 @@ class Juego:
                         for hijo in invasor.al_morir(self.nivel):
                             self.invasores.add(hijo)
                             self.todos_sprites.add(hijo)
+                            es_jefe = invasor.puntos >= 1500
+                            self.particulas.explosion(
+                            invasor.posicion,
+                            invasor.color_base,
+                            cantidad=60 if es_jefe else 18,
+                            velocidad=6.0 if es_jefe else 3.5,
+                            )
+                            if es_jefe:
+                                self.sacudida.iniciar(10, 24) 
                         invasor.kill()
                     else:
                         self.sonido.reproducir_efecto("impacto_blindaje")
@@ -313,6 +334,8 @@ class Juego:
                 else:
                     self.sonido.reproducir_efecto("dano_nave")
                     self.vidas -= 1
+                    self.particulas.explosion(nave.posicion, (255, 120, 60), cantidad=35, velocidad=5.0)
+                    self.sacudida.iniciar(8, 16)
                     nave.reaparecer_centro()
                     if self.vidas <= 0:
                         self.sonido.detener_musica()
@@ -333,7 +356,8 @@ class Juego:
         if self.estado == "INICIO":
             self.menus.dibujar_inicio(self.pantalla, self.records.records)
         else:
-            self.pantalla.fill(COLOR_FONDO)
+            self.fondo.dibujar(self.pantalla)
+            self.particulas.dibujar(self.pantalla)
             self.todos_sprites.draw(self.pantalla)
 
             habilidades = []
@@ -357,7 +381,7 @@ class Juego:
                 self.menus.dibujar_game_over(
                     self.pantalla, self.puntos, self.nivel, self.es_nuevo_record
                 )
-
+        self.sacudida.aplicar(self.pantalla)
         pygame.display.flip()
 
     def ejecutar(self) -> None:
