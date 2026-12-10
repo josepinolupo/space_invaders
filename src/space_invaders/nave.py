@@ -1,14 +1,11 @@
 import pygame
 from config import (
-    ACELERACION_NAVE,
     ALTO,
     ANCHO,
     COLOR_NAVE,
     DURACION_ESCUDO_MS,
     DURACION_HABILIDAD_MS,
-    FRICCION_NAVE,
-    VELOCIDAD_GIRO,
-    VELOCIDAD_MAX_NAVE,
+    VELOCIDAD_NAVE,
 )
 from utils import envolver_pantalla
 
@@ -19,12 +16,7 @@ class Nave(pygame.sprite.Sprite):
         self.jugador = jugador
         color = COLOR_NAVE if jugador == 1 else (70, 190, 255)
 
-        self.imagen_base = pygame.Surface((36, 36), pygame.SRCALPHA)
-        pygame.draw.polygon(
-            self.imagen_base,
-            color,
-            [(34, 18), (4, 6), (10, 18), (4, 30)],
-        )
+        self.imagen_base = self._crear_sprite(color)
         self.image = self.imagen_base
 
         offset_x = -60 if jugador == 1 else 60
@@ -45,6 +37,26 @@ class Nave(pygame.sprite.Sprite):
             "escudo": 0,
             "triple": 0,
         }
+
+    @staticmethod
+    def _crear_sprite(color: tuple[int, int, int]) -> pygame.Surface:
+        """Nave con alas en flecha, cabina y tobera, apuntando a la derecha."""
+        lienzo = pygame.Surface((36, 36), pygame.SRCALPHA)
+        oscuro = tuple(int(c * 0.55) for c in color)
+
+        # Alas
+        pygame.draw.polygon(
+            lienzo, oscuro, [(24, 14), (6, 1), (3, 5), (11, 14), (11, 22), (3, 31), (6, 35), (24, 22)]
+        )
+        # Tobera del motor
+        pygame.draw.rect(lienzo, (255, 170, 60), (1, 15, 4, 6))
+        # Fuselaje
+        pygame.draw.polygon(
+            lienzo, color, [(35, 18), (26, 13), (8, 13), (5, 18), (8, 23), (26, 23)]
+        )
+        # Cabina
+        pygame.draw.ellipse(lienzo, (200, 240, 255), (19, 15, 9, 6))
+        return lienzo
 
     def reaparecer_centro(self) -> None:
         self.posicion = pygame.math.Vector2(self.posicion_inicial)
@@ -73,46 +85,42 @@ class Nave(pygame.sprite.Sprite):
                 activas.append((f"J{self.jugador}-{nombre.upper()}", segundos_restantes))
         return activas
 
-    def _leer_controles(self, teclas: pygame.key.ScancodeWrapper) -> tuple[bool, bool, bool]:
+    def _leer_controles(self, teclas: pygame.key.ScancodeWrapper) -> tuple[bool, bool, bool, bool]:
+        """Devuelve (arriba, abajo, izquierda, derecha)."""
         if self.jugador == 1:
-            izq = bool(teclas[pygame.K_LEFT] or teclas[pygame.K_a])
-            der = bool(teclas[pygame.K_RIGHT] or teclas[pygame.K_d])
-            impulso = bool(teclas[pygame.K_UP] or teclas[pygame.K_w])
-            return izq, der, impulso
+            arriba = bool(teclas[pygame.K_w] or teclas[pygame.K_UP])
+            abajo = bool(teclas[pygame.K_s] or teclas[pygame.K_DOWN])
+            izq = bool(teclas[pygame.K_a] or teclas[pygame.K_LEFT])
+            der = bool(teclas[pygame.K_d] or teclas[pygame.K_RIGHT])
+            return arriba, abajo, izq, der
 
+        arriba = bool(teclas[pygame.K_i])
+        abajo = bool(teclas[pygame.K_k])
         izq = bool(teclas[pygame.K_j])
         der = bool(teclas[pygame.K_l])
-        impulso = bool(teclas[pygame.K_i])
-        return izq, der, impulso
+        return arriba, abajo, izq, der
 
     def esta_propulsando(self) -> bool:
-        return self._leer_controles(pygame.key.get_pressed())[2]
+        return any(self._leer_controles(pygame.key.get_pressed()))
 
     def update(self) -> None:
         teclas = pygame.key.get_pressed()
-        izq, der, impulso = self._leer_controles(teclas)
+        arriba, abajo, izq, der = self._leer_controles(teclas)
 
         mult_fruta = 1.6 if self.tiene_habilidad("velocidad") else 1.0
-        multiplicador_total = mult_fruta * self.bonus_velocidad
+        velocidad_actual = VELOCIDAD_NAVE * mult_fruta * self.bonus_velocidad
 
-        giro_actual = VELOCIDAD_GIRO * (1.25 if self.tiene_habilidad("velocidad") else 1.0)
-        aceleracion_actual = ACELERACION_NAVE * multiplicador_total
-        vel_max_actual = VELOCIDAD_MAX_NAVE * multiplicador_total
+        direccion = pygame.math.Vector2(der - izq, abajo - arriba)
+        movimiento = pygame.math.Vector2(0, 0)
+        if direccion.length() > 0:
+            direccion = direccion.normalize()
+            self.angulo = direccion.as_polar()[1]   # la nave apunta hacia donde se mueve
+            movimiento = direccion * velocidad_actual
 
-        if izq:
-            self.angulo -= giro_actual
-        if der:
-            self.angulo += giro_actual
-
-        if impulso:
-            direccion = pygame.math.Vector2(1, 0).rotate(self.angulo)
-            self.velocidad += direccion * aceleracion_actual
-
-        if self.velocidad.length() > vel_max_actual:
-            self.velocidad.scale_to_length(vel_max_actual)
-        self.velocidad *= FRICCION_NAVE
-
-        self.posicion += self.velocidad
+        # self.velocidad solo guarda empujes externos (agujero negro, meteoritos)
+        # y se apaga rápido; el movimiento del jugador es directo.
+        self.velocidad *= 0.9
+        self.posicion += movimiento + self.velocidad
         envolver_pantalla(self.posicion)
 
         nave_rotada = pygame.transform.rotate(self.imagen_base, -self.angulo)

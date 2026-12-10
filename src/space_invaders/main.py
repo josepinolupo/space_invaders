@@ -37,6 +37,8 @@ class Juego:
 
         self.ejecutando = True
         self.estado = "INICIO"
+        self.submenu = "principal"
+        self.opcion_menu = 0
         self.num_jugadores = 1
         self.es_nuevo_record = False
         self.sonido.reproducir_musica("menu")
@@ -121,18 +123,63 @@ class Juego:
                 if teclas[tecla_disparo] and nave.tiene_habilidad("metralleta"):
                     self._disparar_jugador(nave)
 
+    def _ir_a_menu(self) -> None:
+        self.estado = "INICIO"
+        self.submenu = "principal"
+        self.opcion_menu = 0
+        self.sonido.reproducir_musica("menu")
+
+    def _manejar_tecla_menu(self, tecla: int) -> None:
+        if self.submenu in ("principal", "jugar"):
+            opciones = (
+                self.menus.OPCIONES_PRINCIPAL
+                if self.submenu == "principal"
+                else self.menus.OPCIONES_JUGAR
+            )
+            if tecla in (pygame.K_UP, pygame.K_w):
+                self.opcion_menu = (self.opcion_menu - 1) % len(opciones)
+            elif tecla in (pygame.K_DOWN, pygame.K_s):
+                self.opcion_menu = (self.opcion_menu + 1) % len(opciones)
+            elif tecla in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                self._elegir_opcion_menu()
+            elif tecla == pygame.K_ESCAPE and self.submenu == "jugar":
+                self.submenu = "principal"
+                self.opcion_menu = 0
+        elif tecla in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_BACKSPACE):
+            self.submenu = "principal"
+            self.opcion_menu = 0
+
+    def _elegir_opcion_menu(self) -> None:
+        if self.submenu == "principal":
+            if self.opcion_menu == 0:
+                self.submenu = "jugar"
+                self.opcion_menu = 0
+            elif self.opcion_menu == 1:
+                self.submenu = "controles"
+            elif self.opcion_menu == 2:
+                self.submenu = "info"
+            elif self.opcion_menu == 3:
+                self.submenu = "puntuacion"
+            else:
+                self.ejecutando = False
+        elif self.submenu == "jugar":
+            if self.opcion_menu == 0:
+                self._iniciar_partida(1)
+            elif self.opcion_menu == 1:
+                self._iniciar_partida(2)
+            else:
+                self.submenu = "principal"
+                self.opcion_menu = 0
+
     def _manejar_tecla(self, tecla: int) -> None:
-        if tecla == pygame.K_s:
+        if tecla == pygame.K_n:
             silenciado = self.sonido.alternar_silencio()
             if self.estado == "JUGANDO":
                 self.hud.mostrar_aviso("Sonido silenciado" if silenciado else "Sonido activado", 1500)
             return
 
         if self.estado == "INICIO":
-            if tecla == pygame.K_1:
-                self._iniciar_partida(1)
-            elif tecla == pygame.K_2:
-                self._iniciar_partida(2)
+            self._manejar_tecla_menu(tecla)
 
         elif self.estado == "JUGANDO":
             if tecla == pygame.K_p:
@@ -148,8 +195,7 @@ class Juego:
                 self.estado = "JUGANDO"
                 self.sonido.reproducir_musica(self._pista_oleada_actual())
             elif tecla == pygame.K_ESCAPE:
-                self.estado = "INICIO"
-                self.sonido.reproducir_musica("menu")
+                self._ir_a_menu()
 
         elif self.estado == "TIENDA":
             if tecla in (pygame.K_1, pygame.K_KP1):
@@ -163,8 +209,7 @@ class Juego:
             if tecla == pygame.K_r:
                 self._iniciar_partida(self.num_jugadores)
             elif tecla == pygame.K_m:
-                self.estado = "INICIO"
-                self.sonido.reproducir_musica("menu")
+                self._ir_a_menu()
 
     def _disparar_jugador(self, nave: Nave) -> None:
         ahora = pygame.time.get_ticks()
@@ -261,6 +306,8 @@ class Juego:
         return mas_cercana.posicion, False
 
     def _actualizar_logica(self) -> None:
+        if self.estado == "INICIO":          # <-- NUEVO
+            self.fondo.update()              # <-- NUEVO
         if self.estado != "JUGANDO":
             return
         
@@ -335,7 +382,6 @@ class Juego:
                     self.sonido.reproducir_efecto("dano_nave")
                     self.vidas -= 1
                     self.particulas.explosion(nave.posicion, (255, 120, 60), cantidad=35, velocidad=5.0)
-                    self.sacudida.iniciar(8, 16)
                     nave.reaparecer_centro()
                     if self.vidas <= 0:
                         self.sonido.detener_musica()
@@ -354,7 +400,11 @@ class Juego:
 
     def _dibujar(self) -> None:
         if self.estado == "INICIO":
-            self.menus.dibujar_inicio(self.pantalla, self.records.records)
+            self.fondo.dibujar(self.pantalla)
+            self.menus.dibujar_inicio(
+                self.pantalla, self.submenu, self.opcion_menu, self.records.records
+            )
+            
         else:
             self.fondo.dibujar(self.pantalla)
             self.particulas.dibujar(self.pantalla)

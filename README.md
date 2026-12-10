@@ -43,17 +43,16 @@ uv run ruff check src/
 ## Controles y Mecánicas de Juego
 
 ### Modos de juego (Pantalla de Inicio)
-* **Tecla `1`**: Inicia una partida individual (3 vidas iniciales).
-* **Tecla `2`**: Inicia una partida cooperativa local para 2 jugadores en el mismo teclado (5 vidas compartidas).
+* : Se inicia partida desde del menú
 
 ### Controles en partida
 
 | Acción | Jugador 1 (Nave Verde) | Jugador 2 (Nave Azul Cian) |
 | :--- | :--- | :--- |
-| **Girar izquierda / derecha** | `A` / `D` o `Flecha Izq` / `Flecha Der` | `J` / `L` |
-| **Propulsión (acelerar)** | `W` o `Flecha Arriba` | `I` |
+| **Arriba, izquierda, abajo, derecha** | `W` / `A` / `S` / `D` o `Flechas` | `I` / `J` / `K` / `L`|
 | **Disparar** | `Espacio` | `Enter` |
 | **Pausar / Reanudar** | `P` (desde pausa, `ESC` vuelve al menú) | `P` |
+| **SOnido** | `N` |
 
 ### Potenciadores (Frutas)
 Aparecen aleatoriamente en el mapa y expiran a los 10 segundos si no se recogen:

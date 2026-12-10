@@ -25,7 +25,7 @@ class HUD:
     ) -> None:
         estado_audio = "OFF" if silenciado else "ON"
         texto_hud = self.fuente.render(
-            f"Puntos: {puntos}  Nivel: {nivel}  Vidas: {vidas}  [P: Pausa | S: Audio {estado_audio}]",
+            f"Puntos: {puntos}  Nivel: {nivel}  Vidas: {vidas}  [P: Pausa | N: Audio {estado_audio}]",
             True,
             COLOR_TEXTO,
         )
